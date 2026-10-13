@@ -456,6 +456,8 @@ function _addExpenseUnlocked(d) {
     rateSource: d.rateSource,
     info2:      d.info2  || '',
     info3:      d.info3  || '',
+    breakfastIncluded: !!d.breakfastIncluded,
+    freeCancelBefore: d.freeCancelBefore || '',
     createdAt:  nowISO()
   });
   save('exp_' + d.tripId, expenses);
@@ -485,6 +487,8 @@ function _updateExpenseUnlocked(d) {
         rateSource: d.rateSource,
         info2:      d.info2  || '',
         info3:      d.info3  || '',
+        breakfastIncluded: !!d.breakfastIncluded,
+        freeCancelBefore: d.freeCancelBefore || '',
         createdAt:  expenses[i].createdAt
       };
       found = true;

@@ -42,6 +42,10 @@
         <button class="btn btn-outline btn-sm" onclick="showAddType()" title="Add custom type">+ Type</button>
       </div>
     </div>
+    <div class="fg" id="info2Wrap" style="display:none">
+      <label id="info2Label">Additional Info</label>
+      <div id="info2Input"></div>
+    </div>
     <div class="frow">
       <div class="fg">
         <label>Amount <span class="req">*</span></label>
@@ -63,10 +67,6 @@
       </div>
     </div>
     <!-- Info 2 — dynamic -->
-    <div class="fg" id="info2Wrap" style="display:none">
-      <label id="info2Label">Additional Info</label>
-      <div id="info2Input"></div>
-    </div>
     <!-- Info 3 -->
     <div class="fg">
       <label>Notes (optional)</label>
@@ -172,21 +172,39 @@ function renderExpenses() {
 function expCard(e) {
   const col  = CAT_COLORS[e.type] || '#9E9E9E';
   const icon = CAT_ICONS[e.type]  || '📌';
-  const meta = [typeLabel(e.type), e.info2 ? e.info2 : null, e.info3 ? e.info3 : null]
+  const stayDates = e.type === 'Lodging' && e.info2 ? formatStayRange(e.info2) : e.info2;
+  const meta = [typeLabel(e.type), stayDates || null, e.breakfastIncluded ? '+breakfast' : null, e.info3 ? e.info3 : null]
                .filter(Boolean).join(' · ');
+  const cancelCountdown = e.type === 'Lodging' ? freeCancelCountdown(e.freeCancelBefore) : '';
   return `
-    <div class="exp-card" onclick="editExpense('${e.id}')" title="Tap to edit">
+    <div class="exp-card" onclick="editExpense('${e.id}')">
       <div class="exp-icon" style="background:${col}22;color:${col}">${icon}</div>
       <div class="exp-body">
         <div class="exp-name">${esc(e.expense)}</div>
         <div class="exp-meta">${esc(meta)}</div>
-        <div class="exp-edit-hint">tap to edit</div>
+        ${cancelCountdown ? `<div class="exp-cancel-caption">Free cancel free for ${cancelCountdown}</div>` : ''}
       </div>
       <div class="exp-amt">
         <div class="exp-orig">${e.currency !== 'ILS' ? num(e.amount) + ' ' + e.currency : ''}</div>
         <div class="exp-ils" style="color:${col}">&#8362;&nbsp;${fmt(e.amountILS)}</div>
       </div>
     </div>`;
+}
+
+function formatStayRange(value) {
+  const parts = String(value || '').split(' to ');
+  const shortDate = d => /^\d{4}-\d{2}-\d{2}$/.test(d) ? d.slice(8,10) + '/' + d.slice(5,7) : d;
+  return parts.length === 2 ? shortDate(parts[0]) + '-' + shortDate(parts[1]) : value;
+}
+
+function freeCancelCountdown(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '') || dateStr <= today()) return '';
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const deadline = new Date(year, month - 1, day);
+  const remaining = deadline.getTime() - Date.now();
+  if (remaining <= 0) return '';
+  const hoursTotal = Math.floor(remaining / 3600000);
+  return `${Math.floor(hoursTotal / 24)}d ${hoursTotal % 24}h`;
 }
 
 function setFilter(f) {
@@ -252,6 +270,8 @@ function clearExpForm() {
   document.getElementById('fDate').value   = today();
   document.getElementById('fName').value   = '';
   document.getElementById('fNotes').value  = '';
+  S._editingBreakfastIncluded = false;
+  S._editingFreeCancelBefore = '';
   document.getElementById('fAmount').value = '';
   document.getElementById('fILS').value    = '';
   document.getElementById('rateRow').style.display = 'none';
@@ -263,13 +283,15 @@ function clearExpForm() {
 
   // First type
   document.getElementById('fType').selectedIndex = 0;
-  onTypeChange();
+  onTypeChange(null, false);
 }
 
 function fillExpForm(e) {
   document.getElementById('fDate').value   = e.date   || today();
   document.getElementById('fName').value   = e.expense || '';
   document.getElementById('fNotes').value  = e.info3  || '';
+  S._editingBreakfastIncluded = !!e.breakfastIncluded;
+  S._editingFreeCancelBefore = e.freeCancelBefore || '';
   document.getElementById('fAmount').value = e.amount || '';
   document.getElementById('fILS').value    = e.amountILS || '';
   document.getElementById('fCurrency').value = e.currency || (S.currentTrip && S.currentTrip.currency) || 'EUR';
@@ -289,10 +311,12 @@ function fillExpForm(e) {
     showRate(e.rate, e.rateSource, e.rateDate, e.currency);
   }
 
-  onTypeChange(e.info2);
+  onTypeChange(e.info2, false);
 }
 
-function onTypeChange(existingInfo2 = null) {
+function onTypeChange(existingInfo2 = null, preserveCurrent = true) {
+  const currentFreeCancel = preserveCurrent && document.getElementById('fFreeCancelBefore');
+  if (currentFreeCancel) S._editingFreeCancelBefore = currentFreeCancel.value;
   const type = document.getElementById('fType').value;
   const wrap  = document.getElementById('info2Wrap');
   const lbl   = document.getElementById('info2Label');
@@ -302,12 +326,21 @@ function onTypeChange(existingInfo2 = null) {
     wrap.style.display = 'block';
     lbl.textContent = 'Dates of Stay';
     const parts = existingInfo2 ? existingInfo2.split(' to ') : [];
-    inp.innerHTML = `<div style="display:flex;gap:8px;align-items:center">
-      <input class="fc" id="fInfo2From" type="date" style="flex:1" value="${esc(parts[0]||'')}">
+    inp.innerHTML = `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;width:100%;min-width:0">
+      <input class="fc" id="fInfo2From" type="date" style="width:100%;min-width:0;padding-left:6px;padding-right:6px;font-size:14px" value="${esc(parts[0]||'')}">
       <span style="color:var(--muted);flex-shrink:0">to</span>
-      <input class="fc" id="fInfo2To" type="date" style="flex:1" value="${esc(parts[1]||'')}">
+      <input class="fc" id="fInfo2To" type="date" style="width:100%;min-width:0;padding-left:6px;padding-right:6px;font-size:14px" value="${esc(parts[1]||'')}">
       <input type="hidden" id="fInfo2">
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:500">
+      <input id="fBreakfastIncluded" type="checkbox" style="width:18px;height:18px;accent-color:var(--primary)">
+      Breakfast included
+    </label>`;
+    inp.innerHTML += `<div style="margin-top:12px;min-width:0">
+      <label for="fFreeCancelBefore" style="display:block;margin-bottom:5px">Free cancel before</label>
+      <input class="fc" id="fFreeCancelBefore" type="date" style="display:block;width:100%;min-width:0" value="${esc(S._editingFreeCancelBefore || '')}">
     </div>`;
+    document.getElementById('fBreakfastIncluded').checked = !!S._editingBreakfastIncluded;
 
   } else if (type === 'Meals') {
     wrap.style.display = 'block';
@@ -518,7 +551,9 @@ function _doSaveExpense(date, name, type, amtNum, cur, ilsNum, rate, rateSrc, ra
     amount: amtNum, currency: cur,
     amountILS: ilsNum,
     rate: rate || 1, rateDate: rateDate || date, rateSource: rateSrc,
-    info2, info3
+    info2, info3,
+    breakfastIncluded: type === 'Lodging' && !!document.getElementById('fBreakfastIncluded')?.checked,
+    freeCancelBefore: type === 'Lodging' ? (document.getElementById('fFreeCancelBefore')?.value || '') : ''
   };
 
   const btn = document.getElementById('saveExpBtn');

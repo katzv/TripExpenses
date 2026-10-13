@@ -180,14 +180,38 @@ function renderPieLegend() {
       const pct  = r.totalILS ? ((cat.totalILS / r.totalILS) * 100).toFixed(1) : '0';
       const totStr = val != null ? sym + fmt(val) : '–';
       const avgStr = (val != null && days > 0) ? sym + fmt(val / days) : '–';
+      const avgLabel = cat.type === 'Lodging'
+        ? '<span onclick="showHotelAverages()" style="cursor:pointer;text-decoration:underline">Hotel AVG</span>'
+        : '(avg/day)';
       return '<div style="display:flex;align-items:flex-start;gap:8px;background:#F8F9FB;border-radius:9px;padding:8px 10px;flex:1;min-width:130px">' +
         '<div style="width:10px;height:10px;border-radius:50%;background:' + col + ';margin-top:4px;flex-shrink:0"></div>' +
         '<div style="min-width:0">' +
         '<div style="font-size:12px;font-weight:700;color:' + col + ';white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + icon + ' ' + esc(typeLabel(cat.type)) + '</div>' +
         '<div style="font-size:14px;font-weight:800;color:var(--text)">' + totStr + ' <span style="font-size:11px;color:var(--muted);font-weight:600">(' + pct + '%)</span></div>' +
-        '<div style="font-size:11px;color:var(--muted)">' + avgStr + ' <span style="opacity:0.7">(avg/day)</span></div>' +
+        '<div style="font-size:11px;color:var(--muted)">' + avgStr + ' <span style="opacity:0.7">' + avgLabel + '</span></div>' +
         '</div></div>';
     }).join('') +
     '</div>';
+}
+
+function showHotelAverages() {
+  const r = S._reportData;
+  const cur = S.reportCurrency || 'ILS';
+  const sym = cur === 'ILS' ? '₪' : cur === 'USD' ? '$' : cur === 'EUR' ? '€' : cur + ' ';
+  let factor = 1;
+  if (cur === 'USD') factor = r.totalILS ? r.totalUSD / r.totalILS : null;
+  else if (cur === 'EUR') factor = r.totalILS ? r.totalEUR / r.totalILS : null;
+  else if (cur !== 'ILS') { const rate = S.defaultRates[cur]; factor = rate ? 1 / rate.rate : null; }
+  const hotels = (S.expenses || []).filter(e => e.type === 'Lodging').map(e => {
+    const dates = String(e.info2 || '').split(' to ');
+    if (dates.length !== 2 || !/^\d{4}-\d{2}-\d{2}$/.test(dates[0]) || !/^\d{4}-\d{2}-\d{2}$/.test(dates[1])) return null;
+    const nights = Math.round((Date.parse(dates[1] + 'T00:00:00Z') - Date.parse(dates[0] + 'T00:00:00Z')) / 86400000);
+    if (nights <= 0 || factor == null) return null;
+    return { name: e.expense, nights, average: (parseFloat(e.amountILS) || 0) * factor / nights };
+  }).filter(Boolean);
+  const body = hotels.length ? '<div style="display:grid;gap:10px">' + hotels.map(h =>
+    '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><strong style="min-width:0;flex:1;overflow-wrap:anywhere">' + esc(h.name) + '</strong><span style="flex:0 0 auto;white-space:nowrap;text-align:right">' + sym + fmt(h.average) + ' (' + h.nights + ' nights)</span></div>'
+  ).join('') + '</div>' : '<p style="color:var(--muted)">No hotel stays with valid stay dates.</p>';
+  showModal('Hotel average per night', body, true);
 }
 </script>
