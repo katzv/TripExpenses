@@ -1,0 +1,8 @@
+.venv/
+node_modules/
+.vscode/
+.claude/
+.clasprc.json
+.env
+.env.*
+*.log
