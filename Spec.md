@@ -1,4 +1,4 @@
-# Trip Expense Manager — Capability Spec
+# TripBook — Capability Spec
 
 Source: Requirements.md, plus capabilities shipped since it was last updated. This spec describes what the app must let people do. It deliberately leaves out how the app does it.
 

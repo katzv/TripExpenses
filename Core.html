@@ -166,7 +166,7 @@ function navigate(view, params = {}) {
   hActs.innerHTML = '';
 
   if (view === 'trips') {
-    hTitle.textContent = '✈ Trip Expenses';
+    hTitle.textContent = '✈ TripBook';
     hActs.innerHTML = `<button class="hbtn" onclick="showImportJson()" style="margin-right:6px">&#8595; Import</button><button class="hbtn" onclick="navigate('new-trip')">+ New Trip</button>`;
     renderTrips();
 

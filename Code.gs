@@ -1,11 +1,11 @@
 // =============================================
-// Trip Expense Manager - Google Apps Script
+// TripBook - Google Apps Script
 // Backend using PropertiesService (no Sheets OAuth scope)
 // =============================================
 
 function doGet(e) {
   return HtmlService.createTemplateFromFile('Index').evaluate()
-    .setTitle('Trip Expense Manager')
+    .setTitle('TripBook')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1.0, user-scalable=no')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

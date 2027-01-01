@@ -1,4 +1,4 @@
-# Trip Expense Manager — Requirements
+# TripBook — Requirements
 
 ## Overview
 
@@ -345,7 +345,7 @@ Use this when you have an existing trip expense table (e.g. a Google Sheet with 
 **Step 2 — Paste this prompt, followed by your table data:**
 
 ```
-Convert the expense table below into the Trip Expense Manager JSON import format.
+Convert the expense table below into the TripBook JSON import format.
 
 Rules:
 - Output valid JSON only (no explanation, no markdown fences).

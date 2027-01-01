@@ -1,4 +1,4 @@
-# ✈ Trip Expense Manager
+# ✈ TripBook
 
 A mobile-first web app for tracking family trip expenses, check-ins, and trip planning in real time.
 Runs entirely on Google Apps Script — no servers, no subscriptions, no installs.
@@ -169,7 +169,7 @@ The app uses the **Google Maps JavaScript API** (Places, Autocomplete, Maps). Th
 ### Step 1 — Create a GCP Project (if not already done)
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com)
-2. Click **Select a project** → **New Project** → name it (e.g. "TripExpenses")
+2. Click **Select a project** → **New Project** → name it (e.g. "tripbook")
 3. Note the **Project Number** (shown on the project dashboard)
 
 ### Step 2 — Enable Required APIs
@@ -216,7 +216,7 @@ When first opening the Web App URL:
 On Android (Chrome):
 1. Open the Web App URL in Chrome
 2. Tap the **three-dot menu** → **Add to Home screen**
-3. Name it "Trip Expenses" → tap **Add**
+3. Name it "TripBook" → tap **Add**
 
 On iOS (Safari):
 1. Open the URL in Safari
@@ -287,7 +287,7 @@ All data lives in `PropertiesService.getScriptProperties()` (script-level proper
 ## File Reference
 
 ```
-TripExpenses/
+tripbook/
 ├── Code.gs              ← Backend: all server-side functions
 ├── Index.html           ← Shell template: assembles the SPA via <?!= include('...') ?>
 ├── Shared.html          ← Global CSS styles
