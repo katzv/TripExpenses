@@ -182,7 +182,7 @@ In GCP Console → **APIs & Services → Library**, enable:
 
 1. GCP Console → **APIs & Services → Credentials → Create Credentials → API key**
 2. Copy the key
-3. Paste it into [MapService.html](MapService.html) — the `loadGoogleMaps()` function builds the Maps script URL with this key
+3. Paste it into [MapService.html](../MapService.html) — the `loadGoogleMaps()` function builds the Maps script URL with this key
 
 ### Step 4 — Restrict the API Key (recommended)
 
@@ -306,6 +306,9 @@ tripbook/
 ├── .claspignore         ← Files to exclude from clasp push (currently empty = push all)
 ├── .vscode/
 │   └── settings.json   ← VS Code: terminal PATH (Node.js + npm), git decorations
-├── README.md            ← This file
-└── Requirements.md      ← Full technical spec and architecture reference
+└── docs/
+    ├── README.md            ← This file
+    ├── Requirements.md      ← Full technical spec and architecture reference
+    ├── Spec.md              ← Capability spec: what the app must let people do
+    └── AcceptanceCriteria.md ← Acceptance criteria and test plan per Spec item
 ```

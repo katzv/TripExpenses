@@ -568,7 +568,7 @@ Three tabs: **List**, **Calendar**, **Map**
 ```
 
 ### Check-in Types
-- Uses the shared LOCATION_TYPES table defined in [Constants.html](Constants.html); see the complete common category list under [LOCATION_TYPES](#location_types-30-types-shared-by-planner-and-tracker).
+- Uses the shared LOCATION_TYPES table defined in [Constants.html](../Constants.html); see the complete common category list under [LOCATION_TYPES](#location_types-27-types-shared-by-planner-and-tracker).
 
 ### Check-in Form
 - Shown/hidden (not navigated) within the Tracker view
@@ -758,7 +758,7 @@ Three tabs: **Bank**, **Calendar**, **Map**
 - Bank chips support multi-select for bulk "Assign to Day" (see [Chip Interaction Behaviour](#chip-interaction-behaviour)).
 - Pin Menu gained a "📍 Locate on Map" action, reachable from Calendar-tab place pills as well as Bank chips and the map itself — jumps to the Map tab (if needed) and highlights the pin (see [Pin Menu](#pin-menu-right-click-on-a-saved-marker)).
 - Pin Menu's "🗺️ View on Google Maps" link now searches by place name (falling back to coordinates only if unnamed) instead of a coordinates-only query, so it lands on the actual named place rather than an unlabeled nearby point.
-- Fixed: the Map Picker ("📍 Location" button in the Add/Edit Place form) rendered blank — the still-open place-edit form overlay (`z-index: 500`) sat above the picker overlay (`z-index: 300`). The form is now hidden while the picker is open and restored on close (`openPlannerLocationPicker()` / `closeMapPicker()` in [MapPicker.html](MapPicker.html)).
+- Fixed: the Map Picker ("📍 Location" button in the Add/Edit Place form) rendered blank — the still-open place-edit form overlay (`z-index: 500`) sat above the picker overlay (`z-index: 300`). The form is now hidden while the picker is open and restored on close (`openPlannerLocationPicker()` / `closeMapPicker()` in [MapPicker.html](../MapPicker.html)).
 - Fixed a bug where deleting a bank place (Pin Menu → ✕ Del) appeared to work but reverted after a reload. Root cause: `doDeletePlanPlace()` called the server delete *last*, after several rendering calls; a client-side JS exception during map/marker re-render (specific to the delete-from-map path) silently aborted the function before the RPC ever ran — invisible everywhere, since client-side exceptions never reach Apps Script's server-side exception logging. Fixed by firing the delete call first, unconditionally, with rendering wrapped in `try/catch` afterward. Also added `LockService` around every `plan_{tripId}` read-modify-write function (`_withPlanLock()`) as a defensive fix for the related but distinct risk of concurrent read-modify-write calls silently reverting each other.
 
 ### LOCATION_TYPES (27 types shared by Planner and Tracker)
