@@ -1490,10 +1490,10 @@ function initPlannerMap(fitAll) {
   if (!S.plannerMap) {
     container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:13px">Loading map...</div>';
   }
-  loadGoogleMaps(() => _renderPlannerLeaflet());
+  loadGoogleMaps(() => _renderPlannerLeaflet(fitAll));
 }
 
-function _renderPlannerLeaflet() {
+function _renderPlannerLeaflet(fitAll) {
   const container = document.getElementById('planner-map');
   if (!container) return;
   const withGPS = S.planBank.filter(hasGpsCoords);
@@ -1605,7 +1605,6 @@ function _renderPlannerLeaflet() {
 
   S._planInfoWindow = new google.maps.InfoWindow({ maxWidth: 300 });
   const infoWindow = S._planInfoWindow;
-  const bounds = new google.maps.LatLngBounds();
 
   withGPS.forEach(p => {
     const marker = new google.maps.Marker({
@@ -1643,31 +1642,11 @@ function _renderPlannerLeaflet() {
       showPinMenu(p.id, cx, cy);
     });
 
-    bounds.extend({ lat: parseFloat(p.lat), lng: parseFloat(p.lng) });
   });
 
   google.maps.event.trigger(S.plannerMap, 'resize');
-  if (withGPS.length && (_isNewMap || fitAll)) {
-    S.plannerMap.fitBounds(bounds, { top: 60, right: 50, bottom: 50, left: 50 });
-    google.maps.event.addListenerOnce(S.plannerMap, 'bounds_changed', () => {
-      if (S.plannerMap.getZoom() > 14) S.plannerMap.setZoom(14);
-    });
-  } else if (!withGPS.length) {
-    const countryCenters = _getTripCountryCenters();
-    if (countryCenters.length > 1) {
-      const countryBounds = new google.maps.LatLngBounds();
-      countryCenters.forEach(center => countryBounds.extend(center));
-      S.plannerMap.fitBounds(countryBounds, { top: 60, right: 50, bottom: 50, left: 50 });
-      google.maps.event.addListenerOnce(S.plannerMap, 'bounds_changed', () => {
-        if (S.plannerMap.getZoom() > 7) S.plannerMap.setZoom(7);
-      });
-    } else if (countryCenters.length === 1) {
-      S.plannerMap.setCenter(countryCenters[0]);
-      S.plannerMap.setZoom(6);
-    } else {
-      S.plannerMap.setCenter({ lat: 30, lng: 20 });
-      S.plannerMap.setZoom(2);
-    }
+  if (!withGPS.length || _isNewMap || fitAll) {
+    frameMap(S.plannerMap, withGPS.map(p => ({ lat: parseFloat(p.lat), lng: parseFloat(p.lng) })), _getTripCountryCenters());
   }
   renderBankBarChips();
 

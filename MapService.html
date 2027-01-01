@@ -44,6 +44,40 @@ function retryGoogleMaps() {
   _startGoogleMapsLoad();
 }
 
+// ---- Shared map behaviour, the same on every map (G10) ----
+
+var MAP_FIT_PADDING = { top: 60, right: 50, bottom: 50, left: 50 };
+var MAP_MAX_FIT_ZOOM = 14; // street level: fitting never zooms in closer
+
+// Frame a map on its located points; with none, on all the trip's countries (G10.4).
+function frameMap(map, points, countryCenters) {
+  if (points.length) {
+    var b = new google.maps.LatLngBounds();
+    points.forEach(function(p) { b.extend(p); });
+    map.fitBounds(b, MAP_FIT_PADDING);
+    google.maps.event.addListenerOnce(map, 'bounds_changed', function() {
+      if (map.getZoom() > MAP_MAX_FIT_ZOOM) map.setZoom(MAP_MAX_FIT_ZOOM);
+    });
+  } else if (countryCenters.length > 1) {
+    var cb = new google.maps.LatLngBounds();
+    countryCenters.forEach(function(c) { cb.extend(c); });
+    map.fitBounds(cb, MAP_FIT_PADDING);
+    google.maps.event.addListenerOnce(map, 'bounds_changed', function() {
+      if (map.getZoom() > 7) map.setZoom(7);
+    });
+  } else if (countryCenters.length === 1) {
+    map.setCenter(countryCenters[0]);
+    map.setZoom(6);
+  } else {
+    map.setCenter({ lat: 30, lng: 20 });
+    map.setZoom(2);
+  }
+}
+
+function isPhoneDevice() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
 var _placesService = null;
 function _getPlacesService() {
   if (!_placesService && window.google && google.maps)

@@ -213,16 +213,63 @@ function updateTripOrder(ids) {
   });
 }
 
-// Migrate existing trip check-ins into chronological insertion order.
-// Called during app startup so already-saved trips are corrected too.
+// Main time zone of each destination country, used once to turn check-in times
+// saved in world time (older versions) into the local time they were made (D1).
+var COUNTRY_TIME_ZONES = {
+  'austria':'Europe/Vienna','germany':'Europe/Berlin','france':'Europe/Paris','italy':'Europe/Rome',
+  'spain':'Europe/Madrid','portugal':'Europe/Lisbon','netherlands':'Europe/Amsterdam','belgium':'Europe/Brussels',
+  'greece':'Europe/Athens','finland':'Europe/Helsinki','ireland':'Europe/Dublin','luxembourg':'Europe/Luxembourg',
+  'malta':'Europe/Malta','slovakia':'Europe/Bratislava','slovenia':'Europe/Ljubljana','estonia':'Europe/Tallinn',
+  'latvia':'Europe/Riga','lithuania':'Europe/Vilnius','croatia':'Europe/Zagreb','cyprus':'Asia/Nicosia',
+  'united states':'America/New_York','usa':'America/New_York','us':'America/New_York',
+  'united kingdom':'Europe/London','uk':'Europe/London','england':'Europe/London','scotland':'Europe/London','wales':'Europe/London',
+  'israel':'Asia/Jerusalem','japan':'Asia/Tokyo','thailand':'Asia/Bangkok','switzerland':'Europe/Zurich',
+  'norway':'Europe/Oslo','sweden':'Europe/Stockholm','denmark':'Europe/Copenhagen','poland':'Europe/Warsaw',
+  'czech republic':'Europe/Prague','czechia':'Europe/Prague','hungary':'Europe/Budapest','romania':'Europe/Bucharest',
+  'bulgaria':'Europe/Sofia','australia':'Australia/Sydney','canada':'America/Toronto','new zealand':'Pacific/Auckland',
+  'singapore':'Asia/Singapore','hong kong':'Asia/Hong_Kong','china':'Asia/Shanghai','india':'Asia/Kolkata',
+  'south korea':'Asia/Seoul','mexico':'America/Mexico_City','brazil':'America/Sao_Paulo','turkey':'Europe/Istanbul',
+  'south africa':'Africa/Johannesburg','indonesia':'Asia/Jakarta','malaysia':'Asia/Kuala_Lumpur',
+  'philippines':'Asia/Manila','iceland':'Atlantic/Reykjavik','uae':'Asia/Dubai','qatar':'Asia/Qatar',
+  'saudi arabia':'Asia/Riyadh','kuwait':'Asia/Kuwait','bahrain':'Asia/Bahrain','oman':'Asia/Muscat',
+  'jordan':'Asia/Amman','egypt':'Africa/Cairo'
+};
+
+function _tripTimeZone(trip) {
+  var first = String(trip && trip.country || '').split(',')[0].toLowerCase().trim();
+  return COUNTRY_TIME_ZONES[first] || Session.getScriptTimeZone();
+}
+
+// Local wall-clock time with no time zone, e.g. 2025-03-10T23:30.
+function _localTime(date, zone) {
+  return Utilities.formatDate(date, zone, "yyyy-MM-dd'T'HH:mm");
+}
+
+function _hasTimeZone(ts) {
+  return /(Z|[+-]\d\d:?\d\d)$/.test(String(ts || ''));
+}
+
+// Bring saved check-ins up to date: times saved in world time by older versions
+// become the local time they were made in the trip's country (D1), and the map is
+// kept in time order. Called during app startup so already-saved trips are corrected.
 function migrateCheckinOrder(trips) {
   (trips || []).forEach(function(trip) {
     if (!trip || !trip.id) return;
     var map = loadCheckinsMap(trip.id);
     var currentIds = Object.keys(map);
     if (!currentIds.length) return;
+    var zone = null, converted = false;
+    currentIds.forEach(function(id) {
+      var c = map[id];
+      if (!c || !_hasTimeZone(c.timestamp)) return;
+      var when = new Date(c.timestamp);
+      if (isNaN(when.getTime())) return;
+      zone = zone || _tripTimeZone(trip);
+      c.timestamp = _localTime(when, zone);
+      converted = true;
+    });
     var sorted = orderedCheckinsMap(map);
-    if (currentIds.join('\n') !== Object.keys(sorted).join('\n')) {
+    if (converted || currentIds.join('\n') !== Object.keys(sorted).join('\n')) {
       save('checkins_' + trip.id, sorted);
     }
   });
@@ -340,7 +387,7 @@ function saveCheckin(d) {
     map[id] = {
     id:        id,
     tripId:    d.tripId,
-    timestamp: d.timestamp || nowISO(),
+    timestamp: d.timestamp || _localTime(new Date(), Session.getScriptTimeZone()),
     name:      d.name,
     type:      normalizeLocationType(d.type),
     lat:       d.lat == null || d.lat === '' ? null : d.lat,
@@ -570,9 +617,10 @@ function getExchangeRate(from, to, date) {
   } catch(e) { Logger.log('Rate error: ' + e); }
 
   var cached = loadRateCache(from, to);
-  // The cache holds only the most recent fetched quote for this pair; it is
-  // safe for a historical lookup only when its effective date matches.
-  if (cached && cached.date === dateStr) return { rate: cached.rate, source: 'cached', date: cached.date };
+  // The cache holds the newest published rate seen for this pair. When the
+  // service is down, use it for any date on or after its publishing date, even
+  // several days later, but never for an earlier date.
+  if (cached && cached.date && (!dateStr || cached.date <= dateStr)) return { rate: cached.rate, source: 'cached', date: cached.date };
   return null;
 }
 
@@ -601,7 +649,10 @@ function getRatesILStoUSDEUR() {
 function saveRateCache(from, to, rate, date) {
   return _withDataLock(function() {
     var cache = load('ratecache', {});
-    cache[from + '_' + to] = { rate: rate, date: date };
+    var key = from + '_' + to, old = cache[key];
+    // Keep only the newest published rate; an older historical lookup never replaces it.
+    if (old && old.date && date && date < old.date) return;
+    cache[key] = { rate: rate, date: date };
     save('ratecache', cache);
   });
 }
@@ -677,37 +728,49 @@ function getReport(tripId) {
     days = Math.round(ms / 86400000) + 1;
   }
 
+  // Each expense is converted to USD and EUR at the rate for its own date (D4).
+  // The latest rate is used only for an expense whose date has no rate.
+  var rateFor = _buildRateFetcher(['USD', 'EUR'], trip.startDate || '', trip.endDate || '');
+  var latest = null;
+  function convert(ils, cur, date) {
+    if (date) {
+      var r = rateFor(cur, date);
+      if (r.rateSource !== 'unavailable' && r.rate) return ils / r.rate;
+    }
+    if (!latest) latest = getRatesILStoUSDEUR();
+    return latest[cur] ? ils * latest[cur] : null;
+  }
+
   var byType = {};
-  var totalILS = 0;
   expenses.forEach(function(e) {
     var ils = parseFloat(e.amountILS) || 0;
-    if (!byType[e.type]) byType[e.type] = { total: 0, count: 0 };
-    byType[e.type].total += ils;
-    byType[e.type].count++;
-    totalILS += ils;
+    if (!byType[e.type]) byType[e.type] = { ils: 0, usd: 0, eur: 0, count: 0 };
+    var t = byType[e.type];
+    t.ils += ils;
+    t.count++;
+    var usd = convert(ils, 'USD', e.date), eur = convert(ils, 'EUR', e.date);
+    t.usd = (t.usd === null || usd === null) ? null : t.usd + usd;
+    t.eur = (t.eur === null || eur === null) ? null : t.eur + eur;
   });
 
-  var rates = getRatesILStoUSDEUR();
-
+  function round2(x) { return x === null ? null : Math.round(x * 100) / 100; }
   var categories = Object.keys(byType).sort().map(function(type) {
-    var t = Math.round(byType[type].total * 100) / 100;
-    return {
-      type:     type,
-      count:    byType[type].count,
-      totalILS: t,
-      totalUSD: rates.USD ? Math.round(t * rates.USD * 100) / 100 : null,
-      totalEUR: rates.EUR ? Math.round(t * rates.EUR * 100) / 100 : null
-    };
+    var t = byType[type];
+    return { type: type, count: t.count, totalILS: round2(t.ils), totalUSD: round2(t.usd), totalEUR: round2(t.eur) };
   });
+  // Totals are the sum of the rounded rows, so the table always adds up.
+  function sum(field) {
+    return categories.reduce(function(a, c) { return (a === null || c[field] === null) ? null : a + c[field]; }, 0);
+  }
 
   return {
     trip:         trip,
     days:         days,
     expenseCount: expenses.length,
     categories:   categories,
-    totalILS:     Math.round(totalILS * 100) / 100,
-    totalUSD:     rates.USD ? Math.round(totalILS * rates.USD * 100) / 100 : null,
-    totalEUR:     rates.EUR ? Math.round(totalILS * rates.EUR * 100) / 100 : null,
+    totalILS:     round2(sum('totalILS')),
+    totalUSD:     round2(sum('totalUSD')),
+    totalEUR:     round2(sum('totalEUR')),
     ratesDate:    Utilities.formatDate(new Date(), 'UTC', 'yyyy-MM-dd')
   };
 }
@@ -803,8 +866,10 @@ function exportCalendarToSheet(params) {
       bodyRichVals.push(linkedText(bodyText, bodyLinks, bodyStyles, bodyColor));
 
       // --- Footer row: hotel check-in ---
-      var hotelCi = null;
-      day.cis.forEach(function(ci) { if (ci.type === 'hotel') hotelCi = ci; });
+      // The day's hotel comes with the day (D6, including one carried over from
+      // the night before); older callers only send it among the check-ins.
+      var hotelCi = day.hotel || null;
+      if (!hotelCi) day.cis.forEach(function(ci) { if (ci.type === 'hotel') hotelCi = ci; });
       var hotelIcon = hotelCi ? (hotelCi.icon || '\uD83D\uDECF\uFE0F') : '\uD83D\uDECF\uFE0F';
       var footText = hotelCi ? (hotelIcon + ' ' + String(hotelCi.name || '')) : '';
       var footLinks = [];
@@ -1142,7 +1207,8 @@ function importFromJson(data) {
   if (!data.title || !data.country) throw new Error('Invalid import file: missing title or country');
 
   var validTypes = ['Flight','Lodging','Car Rental','Insurance','Petrol','Toll Roads',
-                    'Parking','Transportation','Meals','Souvenirs','Attractions','Phone','Other'];
+                    'Parking','Transportation','Meals','Souvenirs','Attractions','Phone','Other']
+                    .concat(getSettings().customTypes || []);
 
   var startDate = data.startDate || '';
   var endDate   = data.endDate   || '';
@@ -1234,7 +1300,7 @@ function rerateImportedExpenses(tripId) {
   expenses.forEach(function(e) {
     var cur = String(e.currency || 'ILS').trim().toUpperCase();
     originalById[e.id] = e;
-    if (cur === 'ILS') return;
+    if (cur === 'ILS' || e.rateSource === 'manual') return;
     var rateInfo  = getRate(cur, e.date);
     if (rateInfo.rateSource === 'unavailable') { unavailableIds[e.id] = true; return; }
     rateUpdates[e.id] = {
@@ -1251,7 +1317,7 @@ function rerateImportedExpenses(tripId) {
       var original = originalById[e.id];
       var unchanged = original && e.amount === original.amount && cur === String(original.currency || 'ILS').trim().toUpperCase() && e.date === original.date;
       if (unavailableIds[e.id] && unchanged) unavailable++;
-      if (!update || !unchanged) return;
+      if (!update || !unchanged || e.rateSource === 'manual') return;
       e.amountILS = Math.round(e.amount * update.rateInfo.rate * 100) / 100;
       e.rate = update.rateInfo.rate;
       e.rateDate = update.rateInfo.rateDate;

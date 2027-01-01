@@ -391,9 +391,8 @@ function saveCheckinUI() {
 
   const dateVal = document.getElementById('ciDate').value;
   const timeVal = document.getElementById('ciTime').value;
-  const timestamp = (dateVal && timeVal)
-    ? new Date(dateVal + 'T' + timeVal + ':00').toISOString()
-    : new Date().toISOString();
+  // Saved as the local time entered, with no time zone, so it never shifts (D1).
+  const timestamp = (dateVal && timeVal) ? dateVal + 'T' + timeVal : localNowStr();
 
   const data = {
     tripId:    S.currentTrip.id,
@@ -644,12 +643,14 @@ function buildCalendar() {
 
   const weeks = [];
   const cur = new Date(gStart);
+  let lastNight = null;
   while (cur <= gEnd) {
     const week = [];
     for (let i = 0; i < 7; i++) {
       const ds    = cur.toISOString().split('T')[0];
       const cis   = groups[ds] || [];
-      const hotel = [...cis].reverse().find(c => c.type === 'hotel') || null;
+      const hotel = ds > dataLast ? null : trackerDayHotel(cis, lastNight);
+      lastNight = hotel;
       const dd    = String(cur.getUTCDate()).padStart(2, '0');
       const mm    = String(cur.getUTCMonth() + 1).padStart(2, '0');
       const dow   = DOW_SHORT[cur.getUTCDay()];
@@ -674,7 +675,8 @@ function buildCalendar() {
           (c.googlePlaceId ? '&amp;query_place_id=' + encodeURIComponent(c.googlePlaceId) : '');
         return '<span class="cal7-pill" style="background:' + col + '18;color:' + col + '">' + (typeMeta.icon || '') + ' <a href="' + mapsUrl + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">' + esc(trackerLocationLabel(c)) + '</a></span>';
       }).join('');
-      const hotelUrl = day.hotel ? 'https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(day.hotel.name || '') : '';
+      const hotelUrl = day.hotel ? 'https://www.google.com/maps/search/?api=1&amp;query=' + encodeURIComponent(day.hotel.name || '') +
+        (day.hotel.googlePlaceId ? '&amp;query_place_id=' + encodeURIComponent(day.hotel.googlePlaceId) : '') : '';
       const foot = (day.hotel && day.inRange) ? '<div class="cal7-foot">🏨 <a href="' + hotelUrl + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:none">' + esc(day.hotel.name) + '</a></div>' : '';
       const descText = (S.calDescs && S.calDescs[day.ds]) || '';
       const hdrCls = day.inRange ? ' cal7-hdr-edit' : '';
@@ -753,7 +755,8 @@ function exportCalendar() {
         const meta = trackerTypeMeta(c.type);
         return { name: trackerLocationLabel(c), googlePlaceId: c.googlePlaceId || '', type: c.type, icon: meta.icon, color: meta.color, label: meta.label };
       }),
-      hasHotel: !!day.hotel
+      hasHotel: !!day.hotel,
+      hotel:    day.hotel ? { name: trackerLocationLabel(day.hotel), googlePlaceId: day.hotel.googlePlaceId || '', icon: trackerTypeMeta('hotel').icon } : null
     })))
   };
   google.script.run
@@ -1120,12 +1123,8 @@ function _renderLeafletMap() {
   if (S._routeLine) { S._routeLine.setMap(null); S._routeLine = null; }
   if (!S.leafletMap) {
     container.innerHTML = '';
-    const tripCenter = _getTripCountryCenter();
     S.leafletMap = new google.maps.Map(container, {
-      center: withGPS.length
-        ? { lat: parseFloat(withGPS[0].lat), lng: parseFloat(withGPS[0].lng) }
-        : (tripCenter || { lat: 30, lng: 20 }),
-      zoom: withGPS.length ? 10 : (tripCenter ? 7 : 2),
+      center: { lat: 30, lng: 20 }, zoom: 2,
       mapTypeControl: false, streetViewControl: false, fullscreenControl: false, gestureHandling: 'greedy'
     });
     S.leafletMap.addListener('click', function() {
@@ -1141,15 +1140,15 @@ function _renderLeafletMap() {
   }
   S._trackerInfoWindow = new google.maps.InfoWindow({ maxWidth: 280 });
   const infoWindow = S._trackerInfoWindow;
-  const bounds = new google.maps.LatLngBounds();
-  withGPS.forEach((c, i) => {
+  trackerRoutePins(withGPS).forEach(({ checkin: c, number }) => {
     const typeMeta = trackerTypeMeta(c.type);
     const col = typeMeta.color || '#9E9E9E';
     const marker = new google.maps.Marker({
       position: { lat: parseFloat(c.lat), lng: parseFloat(c.lng) },
       map: S.leafletMap,
-      icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: col, fillOpacity: 1, strokeColor: '#fff', strokeWeight: 2.5, scale: 14 },
-      label: { text: String(i + 1), color: '#fff', fontSize: '11px', fontWeight: '700' },
+      // Same pin as the Planner map: type icon on white, ringed in the type colour (G10.5), plus the visit number (69).
+      icon: { path: google.maps.SymbolPath.CIRCLE, fillColor: '#ffffff', fillOpacity: 1, strokeColor: col, strokeWeight: 2, scale: 16 },
+      label: { text: (typeMeta.icon || '📍') + number, color: '#222', fontSize: '12px', fontWeight: '700' },
       title: trackerLocationLabel(c)
     });
     marker._checkinId = c.id;
@@ -1169,20 +1168,32 @@ function _renderLeafletMap() {
             '<button onclick="S._trackerInfoWindow.close();editCheckinUI(\'' + c.id + '\')" style="flex:1;padding:8px 10px;background:none;border:0;cursor:pointer;font-size:12px;font-weight:600;color:#1565C0">✏ Edit</button>' +
             '<a href="' + esc(mapsUrl) + '" target="_blank" rel="noopener" style="flex:1;padding:8px 10px;border-left:1px solid #E5E7EB;text-align:center;font-size:12px;font-weight:600;color:#667085;text-decoration:none">🗺️ Google Maps</a>' +
           '</div>' +
+          (isPhoneDevice() ? '<a href="waze://?ll=' + parseFloat(c.lat) + ',' + parseFloat(c.lng) + '&navigate=yes" style="display:block;padding:8px 14px;border-top:1px solid #E5E7EB;font-size:12px;font-weight:600;color:#00b4d8;text-decoration:none">Navigate with Waze</a>' : '') +
         '</div>'
       );
       infoWindow.open(S.leafletMap, marker);
       if (photoUrl === undefined && c.name) _fetchTrackerMapPhoto(c);
     });
     S.leafletMarkers.push(marker);
-    bounds.extend({ lat: parseFloat(c.lat), lng: parseFloat(c.lng) });
   });
-  if (withGPS.length) {
-    S.leafletMap.fitBounds(bounds);
-    google.maps.event.addListenerOnce(S.leafletMap, 'bounds_changed', () => {
-      if (S.leafletMap.getZoom() > 14) S.leafletMap.setZoom(14);
-    });
-  }
+  frameMap(S.leafletMap, withGPS.map(c => ({ lat: parseFloat(c.lat), lng: parseFloat(c.lng) })), _getTripCountryCenters());
+}
+
+// A day's hotel (D6): the last hotel checked in that day; otherwise the previous
+// night's hotel carries over, except on a day the trip flies out.
+function trackerDayHotel(dayCheckins, previousNight) {
+  const hotels = dayCheckins.filter(c => c.type === 'hotel');
+  if (hotels.length) return hotels[hotels.length - 1];
+  if (dayCheckins.some(c => c.type === 'flight-out')) return null;
+  return previousNight || null;
+}
+
+// One numbered pin per check-in, in first-visit order, even when the route
+// passes the same hotel on several mornings.
+function trackerRoutePins(route) {
+  const seen = new Set(), pins = [];
+  route.forEach(c => { if (!seen.has(c.id)) { seen.add(c.id); pins.push({ checkin: c, number: pins.length + 1 }); } });
+  return pins;
 }
 
 function trackerRouteOrder(checkins) {
@@ -1197,15 +1208,14 @@ function trackerRouteOrder(checkins) {
   let lastNightLodging = null;
   Object.keys(byDay).sort().forEach(day => {
     const daily = byDay[day].sort(compareCheckinsByTime);
-    const lodgings = daily.filter(checkin => checkin.type === 'hotel');
-    // A lodging recorded on the prior evening is the next morning's route start.
-    if (lastNightLodging && !included.has(lastNightLodging.id)) {
+    // Every morning of a stay starts at the night's hotel (70, D6).
+    if (lastNightLodging) {
       route.push(lastNightLodging);
       included.add(lastNightLodging.id);
     }
     daily.forEach(checkin => { if (checkin.type !== 'hotel') route.push(checkin); });
-    // As in the calendar, use the last lodging recorded on this date for the night.
-    if (lodgings.length) lastNightLodging = lodgings[lodgings.length - 1];
+    // As in the calendar, the day's hotel is its last lodging, or carries over (D6).
+    lastNightLodging = trackerDayHotel(daily, lastNightLodging);
   });
   // Keep the final night's lodging as the trip's last route point if there is no
   // following day whose morning can consume it.
@@ -1234,6 +1244,12 @@ function _fetchTrackerMapPhoto(checkin) {
       }
     });
   });
+}
+
+function localNowStr() {
+  const d = new Date();
+  return localDateStr(d.toISOString()) + 'T' +
+    String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
 function localDateStr(ts) {

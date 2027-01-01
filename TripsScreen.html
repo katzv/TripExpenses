@@ -22,6 +22,10 @@
       <div class="fhint" id="currHint" style="color:var(--primary);font-weight:600"></div>
     </div>
     <div class="fg">
+      <label>Currency <span class="req">*</span></label>
+      <select class="fc" id="fTripCurrency" onchange="_tripCurChosen = true; _updateCurrHint()"></select>
+    </div>
+    <div class="fg">
       <label>Travel Dates</label>
       <div class="drp-display" id="tripDrpDisplay" onclick="openDrp('trip')">
         <span id="tripDrpLabel" style="color:var(--muted)">Select dates…</span>
@@ -317,9 +321,15 @@ function tripDays(t) {
 // =======================================================
 
 var _ctagList = [];
+var _tripCurChosen = false; // true once the user picks a currency by hand (6.3)
 
 function clearTripForm() {
   document.getElementById('fTripTitle').value = '';
+  const curSel = document.getElementById('fTripCurrency');
+  curSel.innerHTML = '<option value="">Choose currency…</option>' +
+    CURRENCIES.map(c => `<option value="${c}">${c}</option>`).join('');
+  curSel.value = '';
+  _tripCurChosen = false;
   _ctagList = [];
   renderCtags();
   document.getElementById('ctagInput').value = '';
@@ -374,14 +384,20 @@ function renderCtags() {
   ).join('');
 }
 
+// Suggest the currency from the first country (6.1) until the user picks one (6.3).
+// An unknown country gives no suggestion (6.2).
 function _updateCurrHint() {
   const first = _ctagList[0] || document.getElementById('ctagInput').value.trim();
+  const sel = document.getElementById('fTripCurrency');
   const cur = countryToCur(first);
-  document.getElementById('currHint').textContent = first ? `Default currency: ${cur}` : '';
+  if (!_tripCurChosen) sel.value = cur;
+  const hint = document.getElementById('currHint');
+  if (!first || _tripCurChosen) hint.textContent = '';
+  else hint.textContent = cur ? `Suggested currency: ${cur}` : `No currency known for ${first}. Please choose one.`;
 }
 
 function countryToCur(c) {
-  return COUNTRY_CURRENCY[(c || '').toLowerCase().trim()] || 'EUR';
+  return COUNTRY_CURRENCY[(c || '').toLowerCase().trim()] || '';
 }
 
 function saveTrip() {
@@ -391,13 +407,15 @@ function saveTrip() {
   if (typed) addCtag(typed);
   const country = _ctagList.join(', ');
   if (!title || !country) { toast('Please fill in Title and Countries', 'err'); return; }
+  const currency = document.getElementById('fTripCurrency').value;
+  if (!currency) { toast('Please choose a currency', 'err'); return; }
 
   const btn = document.getElementById('saveTripBtn');
   btn.disabled = true; btn.textContent = 'Creating...';
 
   const data = {
     title, country,
-    currency: countryToCur(_ctagList[0] || country),
+    currency,
     startDate: document.getElementById('fTripStart').value,
     endDate:   document.getElementById('fTripEnd').value
   };

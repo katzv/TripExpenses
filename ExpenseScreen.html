@@ -259,7 +259,8 @@ function editExpense(id) {
   const e = S.expenses.find(x => x.id === id);
   if (!e) return;
   S.currentExpenseId = id;
-  S.manualILS = false;
+  // A shekel amount typed by hand stays as typed when the expense is edited (26).
+  S.manualILS = e.rateSource === 'manual';
   S.lastRateInfo = null;
   fillExpForm(e);
   document.getElementById('delExpWrap').style.display = 'flex';

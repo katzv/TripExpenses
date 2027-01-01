@@ -41,17 +41,18 @@ These apply to every screen and every capability below.
 - **G8. Maps look and feel like Google Maps:** App must show every map with the colours, level of detail and place names of Google Maps. Moving around the map (panning, zooming, touch gestures) and looking up places on it must be as easy as in Google Maps. If a map fails to load, App must say so and offer a Retry button.
 - **G9. Touch targets:** App must make every button, link and control at least 44 × 44 pixels to touch.
 - **G10. One consistent design:** App must use the same look and behaviour for the same kind of element everywhere: buttons, forms, date pickers, lists, calendars, maps, place menus, confirmations, messages and icons. The same action (add, edit, delete, confirm, cancel) must look and work the same way, with the same words, on every screen.
+- **G11. Progress for long operations:** any operation that can take more than about one second, such as the first load, generating the report or the trip summary, importing a trip or places, re-rating, exporting and backup or restore, must show a progress bar until it finishes. The bar says what is happening and shows how far along it is when that is known. It disappears when the operation succeeds or fails, and a failure then shows its error (G5). Quick operations show no bar, so nothing flickers.
 
 ## Definitions
 
 These fix the meaning of terms used in the requirements. Requirements point to them as D1 to D7.
 
-- **D1. Dates and times:** every date and time is the local time where and when the entry was made. App must never shift it afterwards, even if the device later changes time zone.
+- **D1. Dates and times:** every date and time is the local time where and when the entry was made. App must never shift it afterwards, even if the device later changes time zone. Times that older versions saved in world time are converted once to the local time of the trip's first country.
 - **D2. Exchange rate for a date:** the European Central Bank rate published for that date. For weekends, holidays and future dates, App must use the most recent earlier published rate. All converted figures are estimates, so they are not marked as such.
 - **D3. Conversion fee:** each trip has a conversion fee percentage, 1% by default, to cover card conversion charges. App must add it to the shekel value of every expense in a foreign currency. It never applies to expenses in shekels, or to shekel amounts typed by hand (26), which normally already include the fee.
 - **D4. Report totals in dollars and euros:** each expense's shekel value, including the conversion fee, converted at the rate for the expense's own date (D2).
 - **D5. Trip days and nights:** trip days run from the start date to the end date, both included, so the flight-in and flight-out days count. Nights are trip days minus one, because the flight-out day has no hotel. Averages per day divide by trip days; the Lodging average is per night and divides by nights. Totals include every expense of the trip, including bookings made before it.
-- **D6. A day's hotel:** the hotel checked in latest that day, by check-in time. If there is none, the previous night's hotel continues. User can override a day's hotel with a different hotel checked in that day.
+- **D6. A day's hotel:** the hotel checked in latest that day, by check-in time. If there is none, the previous night's hotel continues, except on the day the trip flies out and after the last check-in. User can override a day's hotel with a different hotel checked in that day.
 - **D7. Simultaneous edits:** when two people change the same item, the latest save wins, and a delete wins over an edit. App must tell the person whose change was replaced. The same rule applies to entries synced after being offline.
 
 ## Performance Targets
@@ -80,7 +81,7 @@ Times are measured on a mid-range phone over a mobile data connection. The numbe
 ### Trips
 
 5. User can create a trip with a title, one or more destination countries, a date range (G3) and a conversion fee percentage (D3), which is 1% unless changed.
-6. App must suggest the trip's main currency from the first destination country.
+6. App must suggest the trip's main currency from the first destination country. User can change it before saving. For an unknown country App must suggest nothing and ask the user to choose.
 7. App must suggest country names while the user types one.
 8. User can see all trips, each with its countries, currency, date range and number of days.
 9. User can reorder trips, by touch on a phone and with a mouse on a computer. App must keep that order on every device.
@@ -108,7 +109,7 @@ Times are measured on a mid-range phone over a mobile data connection. The numbe
 25. App must save the shekel value using the exchange rate for the expense's date (D2), plus the trip's conversion fee for foreign currencies (D3).
 26. User can type the shekel amount by hand, for example from a card statement. App must then use that value instead of any rate.
 27. App must show where the rate came from: live, cached, today's estimate, manual, same currency, or unavailable.
-28. App must use a recent stored rate when the rate service can't be reached, and look up the rate for expenses added offline (G2) once back online.
+28. App must use the last published rate it has stored when the rate service can't be reached, even if that rate is several days old, but never a rate published after the expense's date. It must also look up the rate for expenses added offline (G2) once back online.
 29. App must store expenses in shekels without conversion.
 30. User can choose from at least 39 common travel currencies.
 31. App must keep the shekel value in step with the currency and amount on screen. An earlier rate lookup must never overwrite it.
@@ -161,8 +162,8 @@ Times are measured on a mid-range phone over a mobile data connection. The numbe
 
 ### Tracker: map
 
-69. App must show all located check-ins on a map, numbered in visit order and joined by the route taken.
-70. App must start each day's route on the map from the previous day's hotel (D6), so the route matches how the trip really went.
+69. App must show all located check-ins on a map, numbered in visit order and joined by the route taken. Each check-in has one pin with one number, even when the route passes it more than once.
+70. App must start each day's route on the map from the previous night's hotel (D6), on every morning of a stay, so the route matches how the trip really went.
 71. User can tap a check-in on the map to see its details, with a photo of the place when Google has one, and edit it.
 72. App must open the map even when no check-in has a location, centred on the trip country.
 
@@ -170,7 +171,7 @@ Times are measured on a mid-range phone over a mobile data connection. The numbe
 
 73. User can export located check-ins as a file that Google My Maps can import. App must make the export a single layer named after the trip, so it can be switched on and off in one go.
 74. App must give each type a recognisable icon in Google My Maps, with hotels clearly distinguished.
-75. User can export the trip calendar to a new Google Sheet. App must include day descriptions, check-ins, hotels, Google Maps links and the calendar's colours, and grey out days outside the range.
+75. User can export the trip calendar to a new Google Sheet. App must include day descriptions, check-ins, each day's hotel (D6), Google Maps links and the calendar's colours, and grey out days outside the range.
 76. App must keep dates in the exported sheet as dates, not numbers.
 
 ### Planner: the Bank
@@ -239,11 +240,12 @@ Detailed design is out of scope here. These are the decisions that limit what th
 ## Testing Decisions
 
 - **What a good test is:** it checks what a user can observe, such as values shown, totals or data kept after a reload. It doesn't depend on internal names or structure.
-- **Automated tests, one seam:** the app's server operations, called the way the screens call them. This covers trip, expense, check-in and plan create, edit and delete; cascade deletes; trip ordering; currency conversion and its fallback to stored rates; import and re-rating; the report's totals and averages; concurrent edits not overwriting each other; and syncing entries made offline. The rate service and storage should be replaceable with test versions here.
+- **Automated tests, first seam:** the app's server operations, called the way the screens call them. This covers trip, expense, check-in and plan create, edit and delete; cascade deletes; trip ordering; currency conversion and its fallback to stored rates; import and re-rating; the report's totals and averages; concurrent edits not overwriting each other; and syncing entries made offline. The rate service and storage should be replaceable with test versions here.
+- **Automated tests, second seam:** the real screens in a simulated browser, with their server calls going to the first seam. This covers what is worked out on the screen: the shekel value shown and saved, averages, a day's hotel, the route order, calendar links and the map file export.
 - **Manual checks, end to end:** the deployed app on a desktop browser, Chrome on Android and Safari on iPhone, as Requirements.md already requires for every change. Each change records a result per platform, or "not verified". Offline entry is checked by adding entries with the device's network turned off, then turning it back on.
 - **Performance:** the targets P1 to P4 are timed on the deployed app on a real Android phone and iPhone over mobile data, and the times are recorded with each change that could affect them.
 - **Exports:** the map file is checked by importing it into Google My Maps, and the calendar export by opening the new sheet.
-- **Prior art:** the project has no automated tests yet. The cross-platform check rule in Requirements.md is the only existing practice.
+- **Prior art:** the test pack in `tests/` (run with `npm test`), keyed to [AcceptanceCriteria.md](AcceptanceCriteria.md), and the cross-platform check rule in Requirements.md.
 
 ## Out of Scope
 

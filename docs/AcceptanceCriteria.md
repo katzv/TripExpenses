@@ -1,8 +1,8 @@
 # TripBook — Acceptance Criteria and Test Plan
 
-Companion to [Spec.md](Spec.md). Every Spec item (G1–G10, D1–D7, P1–P4, 1–109) has one block below, in Spec order. Each criterion has its own ID (`25.2` = item 25, criterion 2), so review comments can point at exactly one line.
+Companion to [Spec.md](Spec.md). Every Spec item (G1–G11, D1–D7, P1–P4, 1–109) has one block below, in Spec order. Each criterion has its own ID (`25.2` = item 25, criterion 2), so review comments can point at exactly one line.
 
-This is a plan: no tests exist yet. The pack is built in a later step, starting with the **U** items.
+The test pack is in `tests/` and runs with `npm test` (section C). Statuses below reflect the latest run.
 
 ## A. How the tests work
 
@@ -101,8 +101,23 @@ This is a plan: no tests exist yet. The pack is built in a later step, starting 
 - G10.1 Every delete asks for confirmation in the same kind of dialog, with the same button words.
 - G10.2 The same action uses the same words and icon on every screen (Add, Edit, Delete, Save, Cancel).
 - G10.3 The Tracker and Planner calendars offer the same views.
-- Tests: C — ui.confirmDialog.sameEverywhere, ui.actionLabels.consistent; M — visual review.
-- Status: partial (see Spec Further Notes)
+- G10.4 Every map frames its view the same way: it fits all its pins with the same margin and zooms in no closer than street level. With no located pins, it opens on all of the trip's countries (72, 95).
+- G10.5 Pins show their place type's icon and colour on every map, matching the type lists (99). The Tracker and summary maps also show the visit number (69).
+- G10.6 Tapping a pin opens the same kind of details panel on every map, with the same actions where they apply: Edit, open in Google Maps, and Waze on phones (71, 93).
+- G10.7 The "my location" control (G7) looks the same, sits in the same place and zooms to the same level on every map, the place picker included. In the picker it also moves the pin (59).
+- Tests: C — ui.confirmDialog.sameEverywhere, ui.actionLabels.consistent, map.frame.sameEverywhere, map.pins.typeIconEverywhere, map.details.sameEverywhere, map.myLocation.sameEverywhere, map.myLocation.sameZoom (with the fake map); M — visual review.
+- Status: partial (see Spec Further Notes; the maps part, G10.4–G10.7, is built)
+
+
+### G11. Progress for long operations
+- G11.1 Importing a trip shows a progress bar from the moment it starts until the trip appears.
+- G11.2 The bar says what is happening, for example "Fetching exchange rates…", and moves forward when the steps are known.
+- G11.3 When the operation fails, the bar disappears and the error shows (G5). It never stays on screen after the operation ends.
+- G11.4 While the bar shows, the button that started the operation can't be pressed again.
+- G11.5 An operation that finishes within about one second shows no bar.
+- G11.6 Applies to: first load (P4), generating the report (44–50) and the trip summary (101–106), trip import (15), re-rate (22), place import (81), repairing place links (62), export to Sheets (75), summary export (107), backup (108) and restore (109).
+- Tests: C — progress.shownDuringImport, progress.label, progress.hiddenOnError, progress.buttonDisabled, progress.noneWhenQuick, one check per operation in G11.6 (with a slowed-down fake server); M — look on phone.
+- Status: partial (only the first load has a progress bar)
 
 ---
 
@@ -111,8 +126,9 @@ This is a plan: no tests exist yet. The pack is built in a later step, starting 
 ### D1. Dates and times
 - D1.1 A check-in made at 23:30 local time on 2025-03-10 is listed under 2025-03-10.
 - D1.2 Opening the same trip with the device set to another time zone still shows 2025-03-10 23:30.
-- Tests: U — dates.storedAsLocal; C — dates.otherTimezone.unchanged.
-- Status: verify
+- D1.3 A check-in saved by an older version in world time (2025-03-10 22:30 UTC) on the Austria trip becomes 2025-03-10 23:30, once. With an unknown country the app's own time zone (Israel) is used; with several countries, the first one.
+- Tests: U — dates.storedAsLocal, dates.migrateLegacy; C — dates.storedAsLocal, dates.otherTimezone.unchanged.
+- Status: built (fixed: times are saved as local time, and older ones are converted)
 
 ### D2. Exchange rate for a date
 - D2.1 Mon 2025-03-10 → 3.95 (the rate for that date).
@@ -133,8 +149,8 @@ This is a plan: no tests exist yet. The pack is built in a later step, starting 
 ### D4. Report totals in dollars and euros
 - D4.1 Each expense is converted to USD and EUR with its own date's rate, fee included, and the results are added up.
 - D4.2 Two expenses of 100 EUR, on 2025-03-10 and 2025-03-11, at 1% fee → EUR total 202.00 (the fee is included), USD total from each date's USD rate.
-- Tests: U — report.usdEur.perExpenseDate.
-- Status: partial (fee is new)
+- Tests: U — report.usdEur.perExpenseDate, report.table.totalsMatch.
+- Status: partial (per-date conversion built; the fee is new)
 
 ### D5. Trip days and nights
 - D5.1 The standard trip has 7 days and 6 nights.
@@ -149,8 +165,10 @@ This is a plan: no tests exist yet. The pack is built in a later step, starting 
 - D6.2 No hotel check-in on 2025-03-11 → the hotel is still B.
 - D6.3 The user overrides 2025-03-10 to A → A is used for that day in the calendar, the route start (70) and the driving estimate (105).
 - D6.4 The override offers only hotels checked in that day.
-- Tests: U — dayHotel.latestWins, dayHotel.carriesOver, dayHotel.override, dayHotel.overrideChoicesSameDay.
-- Status: partial (override is new)
+- D6.5 On the day with a flight-out check-in, no hotel carries over.
+- D6.6 Days after the last check-in get no carried-over hotel.
+- Tests: C — dayHotel.latestWins, dayHotel.carriesOver, dayHotel.override, dayHotel.overrideChoicesSameDay (the day's hotel is worked out on the screen, so these are screen tests).
+- Status: partial (D6.1, D6.2, D6.5 and D6.6 built; the override is new)
 
 ### D7. Simultaneous edits
 - D7.1 A and B edit the same expense; B saves last → B's version is kept, and A is told their change was replaced.
@@ -234,7 +252,7 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 - 6.2 An unknown country → no suggestion, and the currency stays editable.
 - 6.3 The user can change the suggested currency before saving.
 - Tests: C — currency.suggest.fromFirstCountry, currency.suggest.unknown, currency.suggest.overridable.
-- Status: built
+- Status: built (fixed: the new-trip form now has a currency choice; an unknown country suggests none)
 
 ### 7. Country suggestions
 - 7.1 Typing "aus" offers Austria and Australia.
@@ -309,7 +327,8 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 
 ### 18. Unknown categories
 - 18.1 A row with the category "Spa" (unknown) imports as Other, and the import succeeds.
-- Tests: U — import.unknownCategoryOther.
+- 18.2 A category the user added (33), for example "Spa", imports as itself.
+- Tests: U — import.unknownCategoryOther, import.customCategoryKept.
 - Status: built
 
 ### 19. Import uses dated rates
@@ -333,7 +352,7 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 - 22.2 Shekel expenses and hand-typed shekel amounts (26) are never changed.
 - 22.3 An expense whose rate is unavailable is left unchanged and counted separately.
 - Tests: U — rerate.updatesForeign, rerate.skipsIls, rerate.skipsManual, rerate.unavailableLeftAlone.
-- Status: verify (22.2 for hand-typed amounts not yet confirmed in the code)
+- Status: built (22.2 fixed: re-rating no longer overwrites hand-typed amounts)
 
 ### Expenses
 
@@ -360,9 +379,9 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 
 ### 26. Hand-typed shekel amount
 - 26.1 Typing 410 ILS by hand for 100 EUR saves 410, whatever the rate.
-- 26.2 Later changes to the rate, the fee or a re-rate leave 410 unchanged.
-- Tests: U — expense.manualIls.kept, expense.manualIls.survivesRerate; C — expense.manualIls.entry.
-- Status: partial (26.2 with the fee is new)
+- 26.2 Later changes to the rate, the fee or a re-rate leave 410 unchanged, and so does editing the expense's other fields.
+- Tests: U — expense.manualIls.kept, expense.manualIls.survivesRerate; C — expense.manualIls.entry, expense.manualIls.survivesEdit.
+- Status: partial (re-rate and edit fixed; with the fee is new)
 
 ### 27. Rate source shown
 - 27.1 The label next to the shekel value shows the right source in each case: live, cached (service down), today's rate (future date), manual, same currency, unavailable.
@@ -370,10 +389,12 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 - Status: built
 
 ### 28. Rate service down
-- 28.1 With the rate service failing, a recently stored rate is used, and 27 shows "cached".
+- 28.1 With the rate service failing, the last stored rate is used even if it is several days old: 03-10's 3.95 for an expense on 03-14, and 27 shows "cached" with the rate's date.
+- 28.4 A rate published after the expense's date is never used for it: with only 03-11's rate stored, an expense on 03-07 gets no rate.
+- 28.5 Looking up an older date never replaces the newest stored rate.
 - 28.2 With no stored rate at all, the expense saves as "unavailable" and the user can type the shekel amount.
 - 28.3 An expense added offline gets its rate after sync (G2).
-- Tests: U — rate.outage.usesCache, rate.outage.noCache; C — offline.expense.ratedAfterSync.
+- Tests: U — rate.outage.usesLastPublished, rate.outage.noLaterRate, rate.outage.keepsNewest, rate.outage.noCache; C — expense.save.outage, expense.save.noRate, offline.expense.ratedAfterSync.
 - Status: partial (28.3 is new)
 
 ### 29. Shekel expenses
@@ -462,8 +483,8 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 
 ### 44. Totals in three currencies
 - 44.1 The report shows the trip total in ILS, USD and EUR, calculated as D4.
-- Tests: U — report.totals.
-- Status: built
+- Tests: U — report.totals, report.usdEur.perExpenseDate.
+- Status: built (fixed: USD and EUR now use each expense's own date)
 
 ### 45. Average per day
 - 45.1 A total of 7,000 ILS on the standard trip → 1,000 ILS per day; the USD and EUR averages are worked out the same way.
@@ -602,20 +623,22 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 - 68.1 A check-in and hotel name in the calendar link to Google Maps.
 - 68.2 A check-in picked from a Google suggestion links to that exact place. A typed-in one links to a search by name.
 - Tests: C — trackerCal.links.exactPlace, trackerCal.links.searchFallback.
-- Status: built
+- Status: built (fixed: hotel links now open the exact place too)
 
 ### Tracker: map
 
 ### 69. Route map
 - 69.1 Located check-ins show as pins numbered 1, 2, 3… in visit order, joined by a line in that order.
 - 69.2 Check-ins without a location are left out of the numbering and the line.
+- 69.3 A hotel the route passes on two mornings has one pin with one number.
 - Tests: C — trackerMap.numbering, trackerMap.skipsUnlocated (fake map).
 - Status: built
 
 ### 70. Route starts at the hotel
 - 70.1 Day 2's route begins at Day 1's hotel (D6), before Day 2's first check-in.
-- Tests: U/C — route.order.startsAtPrevHotel.
-- Status: built
+- 70.2 On a stay of two nights or more, every morning's route starts at that hotel (D6.2).
+- Tests: C — route.order.startsAtPrevHotel, route.order.carriedHotel.
+- Status: built (fixed: every morning of a stay starts at the hotel)
 
 ### 71. Pin details
 - 71.1 Tapping a pin shows the check-in's details, the place photo when Google has one, and an Edit action.
@@ -644,7 +667,8 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 ### 75. Calendar export to Sheets
 - 75.1 The new sheet holds day descriptions, check-ins, hotels, Google Maps links and the calendar's colours.
 - 75.2 Days outside the chosen range are greyed out.
-- Tests: U — sheetExport.contents, sheetExport.outsideGrey (fake SpreadsheetApp); M — open the sheet.
+- 75.3 Each day's footer shows that day's hotel (D6), including one carried over from the night before.
+- Tests: U — sheetExport.contents, sheetExport.outsideGrey, sheetExport.carriedHotel, sheetExport.sendsDayHotel (fake SpreadsheetApp); M — open the sheet.
 - Status: built
 
 ### 76. Dates in the sheet
@@ -748,8 +772,9 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 
 ### 92. Bank map
 - 92.1 Every Bank place with a location has a pin showing its type icon. Places without a location have no pin.
-- Tests: C — planMap.pins (fake map).
-- Status: built
+- 92.2 Opening and redrawing the map, for example after adding or editing a place, never raises an error.
+- Tests: C — planMap.pins, map.noErrors (fake map).
+- Status: built (92.2 regression: redraws used to stop with the error "fitAll is not defined")
 
 ### 93. Pin actions
 - 93.1 Tapping a pin shows its description and assigned days.
@@ -760,7 +785,7 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 
 ### 94. Highlight a picked place
 - 94.1 Picking a place in the Bank or the calendar highlights its pin and centres it in the visible part of the map.
-- Tests: C — planMap.focus.highlightsAndCentres.
+- Tests: C — planMap.focus.highlightsAndCentres, planMap.focus.fromCalendar.
 - Status: built
 
 ### 95. Empty planner map
@@ -854,3 +879,18 @@ All are **M**: timed by hand (or with the browser's timing tools) on a mid-range
 - 109.3 A damaged file is refused with an error, and nothing changes.
 - Tests: U — restore.noOverwrite, restore.titleSuffix, restore.badFileRejected.
 - Status: new
+
+---
+
+## C. Test run
+
+- **C1. How to run:** `npm test` in the project folder. About 12 seconds, no internet and no Google account.
+- **C2. Where the tests are:**
+  - `tests/harness/server.js`: the fakes for Google storage, locking, rates and Sheets (A2).
+  - `tests/harness/browser.js`: the real page in jsdom, with server calls going to the server fakes (A3).
+  - `tests/server/`: server tests (U). `tests/browser/`: screen tests (C).
+- **C3. Reading the result:** each test name starts with the criterion ID. A failing test is a gap. A "todo" test is a feature marked **new**, and starts passing once it is built.
+- **C4. Level changes found while building the pack:** the shekel value and fee on a new expense (25), per-day and per-night averages (D5.2), the hotel list (49.2), a day's hotel (D6), the route order (70) and the My Maps export (64, 73, 74) are worked out on the screen, so they are tested as C, not U.
+- **C5. Open gaps (failing tests):** none. The "todo" tests cover the features still marked **new**.
+- **C6. Maps:** screen tests use a stand-in for Google Maps (`tests/harness/gmaps.js`). It records pins, route lines, details panels and framing, and lets a test tap a pin or the map. It can also fail to load, have a device location or none, and look like a phone. How the map looks, gestures and timing (G8, 97, P3) stay manual checks.
+
