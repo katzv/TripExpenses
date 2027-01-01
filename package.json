@@ -2,6 +2,10 @@
   "scripts": {
     "push": "clasp push --force",
     "pull": "clasp pull",
-    "open": "clasp open"
+    "open": "clasp open",
+    "test": "node --test \"tests/**/*.test.js\""
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
   }
 }
